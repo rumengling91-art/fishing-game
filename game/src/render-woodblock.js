@@ -108,7 +108,7 @@ export function drawTensionArc(ctx, x, y, tension, zone) {
   ctx.beginPath(); ctx.arc(x, y, 62, Math.PI * 0.85, Math.PI * 2.15); ctx.stroke();
   ctx.strokeStyle = tension < 45 ? '#7ab8a8' : tension < 78 ? PALETTE.gold : PALETTE.vermilion;
   ctx.beginPath(); ctx.arc(x, y, 62, Math.PI * 0.85, Math.PI * (0.85 + 1.3 * Math.min(1, tension / 100))); ctx.stroke();
-  ctx.fillStyle = PALETTE.cream; ctx.font = 'bold 17px Georgia, serif'; ctx.textAlign = 'center';
+  ctx.fillStyle = PALETTE.cream; ctx.font = 'bold 15px Georgia, serif'; ctx.textAlign = 'center';
   ctx.fillText(zone, x, y + 6);
   ctx.font = 'bold 26px Georgia, serif'; ctx.fillText(`${Math.round(tension)}`, x, y + 34);
 }

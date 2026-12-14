@@ -1,7 +1,7 @@
 // Fish fight: read the surge, ease off, reel in the green. Mashing snaps the line.
 export function hookFish(species, rng) {
   return {
-    species, distance: 62 + rng() * 30, stamina: 55 + species.fight * 42,
+    species, distance: Math.min(88, 48 + species.fight * 11 + rng() * 16), stamina: 36 + species.fight * 30,
     tension: 18, surgeIn: 1.6 + rng() * 2.2, surging: 0, telegraph: 0,
     angle: rng() * Math.PI * 2, splashes: [],
   };
@@ -13,10 +13,10 @@ export function stepFight(fight, reeling, dt, gearPower, rng) {
   if (fight.surging > 0) fight.surging -= dt;
   const surgePull = fight.surging > 0 ? 34 * fight.species.fight : 0;
   if (reeling) {
-    fight.tension += (26 + surgePull) * dt;
+    fight.tension += (22 + fight.species.fight * 1.2 + surgePull) * dt;
     if (fight.tension < 78) {
-      fight.distance -= (7.5 * gearPower) * dt;
-      fight.stamina -= 9 * dt;
+      fight.distance -= (7.5 * gearPower / (0.8 + fight.species.fight * 0.08)) * dt;
+      fight.stamina -= (8 + fight.species.fight * 2.2) * dt;
     }
   } else {
     fight.tension -= 42 * dt;

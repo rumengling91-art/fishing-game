@@ -4,20 +4,21 @@
 html,body{margin:0;background:#17384f;font-family:Georgia,serif}
 #wrap{display:flex;width:1280px;height:800px;margin:0 auto}
 canvas{display:block}
-#side{width:300px;background:#f2e8d5;color:#1d2b3a;padding:14px 16px;box-sizing:border-box;overflow:hidden}
-#side h1{font-size:30px;margin:0;letter-spacing:2px}
-#side h2{font-size:15px;margin:10px 0 4px;color:#c93b2e;letter-spacing:1px}
-.row{display:flex;justify-content:space-between;font-size:15px;padding:2px 0;border-bottom:1px dotted #b8a888}
-#log div,#shop div{font-size:14px;padding:3px 0;border-bottom:1px dotted #cbbfa2}
-button{background:#24506e;color:#f2e8d5;border:0;padding:8px 10px;margin:3px 2px;font-family:Georgia,serif;font-size:14px;cursor:pointer}
+#side{width:300px;background:#f2e8d5;color:#1d2b3a;padding:11px 15px;box-sizing:border-box;overflow:hidden;line-height:1.28}
+#side h1{font-size:27px;margin:0;letter-spacing:2px}
+#side h2{font-size:14px;margin:8px 0 3px;color:#c93b2e;letter-spacing:1px}
+.row{display:flex;justify-content:space-between;font-size:13.5px;padding:1.5px 0;border-bottom:1px dotted #b8a888}
+#log div,#shop div{font-size:13px;padding:2.5px 0;border-bottom:1px dotted #cbbfa2}
+button{background:#24506e;color:#f2e8d5;border:0;padding:6px 8px;margin:3px 2px;font-family:Georgia,serif;font-size:13px;cursor:pointer}
 button:hover{background:#c93b2e}
-#msg{font-size:15px;min-height:38px;background:#1d2b3a;color:#f2e8d5;padding:8px;margin-top:10px}
+#shop button{padding:2px 8px;margin:0 0 0 6px;font-size:12px}
+#msg{font-size:14px;min-height:36px;background:#1d2b3a;color:#f2e8d5;padding:7px;margin-top:8px}
 </style></head>
 <body><div id="wrap">
 <canvas id="cv" width="980" height="800"></canvas>
 <div id="side">
 <h1>TIDEBACK</h1>
-<div style="font-size:14px">Every fish you land pulls the tide in and drowns a dock. Release to push it back — and lose the catch.</div>
+<div style="font-size:13px">Every fish you land pulls the tide in and drowns a dock. Release to push it back — and lose the catch.</div>
 <div id="stats"></div>
 <div id="msg"></div>
 <div>
@@ -26,7 +27,7 @@ button:hover{background:#c93b2e}
 </div>
 <h2>DAY LOG — what the day was worth</h2><div id="log"></div>
 <h2 id="panelTitle">TACKLE SHOP</h2><div id="shop"></div>
-<div style="font-size:13px;margin-top:10px">Mouse: aim + click to cast. Hold mouse / SPACE to reel, ease off on the surge flash. A/D: move post. 144 species · 72 spots · 24 lures · 36 gear · 8 seasons.</div>
+<div style="font-size:12px;margin-top:7px">Click water to cast · hold mouse/SPACE to reel, ease off on the surge flash · A/D move post · K keep · R release. 144 species · 72 spots · 24 lures · 36 gear · 8 seasons.</div>
 </div></div>
 <script type="module" src="src/main-game.js"></script>
 </body></html>

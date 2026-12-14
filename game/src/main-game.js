@@ -32,7 +32,8 @@ function blip(freq, dur, type = 'sine', gain = 0.08) {
 function splash(x, y, size = 1) { S.splashes.push({ x, y, size, life: 1 }); }
 
 function pickSpecies() {
-  const roll = rng() * 100;
+  // Rich spots and rare lures genuinely pull higher tiers; thin water stays small.
+  const roll = rng() * 100 - (S.spot.rich - 1) * 7 - (S.lure.rare - 1) * 12;
   const tierCap = roll < 55 ? 2 : roll < 82 ? 4 : 6;
   const pool = species.filter(s => s.tier <= tierCap && s.tier >= tierCap - 1);
   return pool[Math.floor(rng() * pool.length)];
@@ -42,12 +43,17 @@ function castTo(x, y) {
   S.mode = 'waiting'; S.bobber = { x, y, biteIn: 1.1 + rng() * 1.6 / S.lure.bite };
   blip(520, 0.15, 'triangle'); splash(x, y, 0.7);
   S.msg = `Cast at ${S.spot.name}. Bite soon — then hold to reel, ease off when it flashes.`;
+  renderSide();
 }
 function startFight() {
   const sp = pickSpecies();
   S.fight = hookFish(sp, rng); S.mode = 'fight';
+  // Fishing a spot past its safe tide: richer fish, but they surge sooner.
+  const unsafe = S.tide.level > S.spot.tideSafe;
+  if (unsafe) S.fight.surgeIn *= 0.55;
   splash(S.bobber.x, S.bobber.y, 1.6); blip(220, 0.3, 'sawtooth', 0.05);
-  S.msg = `HOOKED: ${sp.name} (${sp.weightKg} kg, tier ${sp.tier}/6). Surge flash = ease off!`;
+  S.msg = `HOOKED: ${sp.name} (${sp.weightKg} kg, tier ${sp.tier}/6). Surge flash = ease off!${unsafe ? ' Tide is past this spot\'s safe mark — surges come fast.' : ''}`;
+  renderSide();
 }
 function resolveFight(result) {
   const sp = S.fight.species;
@@ -67,12 +73,17 @@ function keepFish() {
   const sp = S.landed;
   S.coins += sp.value; S.keptValue += sp.value;
   landFishRaisesTide(S.tide, sp);
-  S.log.unshift(`Day ${S.day} · ${sp.name} ${sp.weightKg}kg · +${sp.value}c · tide ${S.tide.level}/10`);
+  S.log.unshift(`D${S.day} · ${sp.name} ${sp.weightKg}kg · +${sp.value}c · tide ${S.tide.level}/10`);
+  S.log.length = Math.min(S.log.length, 48);
   S.msg = `Kept. Tide now ${S.tide.level}/10 (${tideLabel(S.tide.level)}). ${docksAboveWater(S.tide)} posts still dry.`;
   if (footingLost(S.tide, S.post)) {
     const dry = S.tide.docks.findIndex(d => d.height > S.tide.level);
     if (dry >= 0) { S.post = dry; S.msg += ` Your post drowned — scrambled to POST ${dry + 1}!`; }
-    else { S.day++; S.tide.level = 2; S.msg += ` The sea took every post. Day ${S.day} begins at low tide.`; }
+    else {
+      S.day++; S.tide.level = 2; S.keptValue = 0; S.post = 2;
+      S.season = SEASONS[(SEASONS.indexOf(S.season) + 1) % SEASONS.length];
+      S.msg += ` The sea took every post. Day ${S.day} (${S.season}) begins at low tide.`;
+    }
   }
   S.mode = 'aim'; S.landed = null; S.fight = null; renderSide();
 }
@@ -80,7 +91,8 @@ function releaseFish() {
   if (S.mode !== 'landed') return;
   const sp = S.landed;
   releaseFishLowersTide(S.tide, sp);
-  S.log.unshift(`Day ${S.day} · RELEASED ${sp.name} · tide back to ${S.tide.level}/10`);
+  S.log.unshift(`D${S.day} · RELEASED ${sp.name} · tide back to ${S.tide.level}/10`);
+  S.log.length = Math.min(S.log.length, 48);
   S.msg = `Released. Tide falls to ${S.tide.level}/10. The rich spots stay fishable — at the price of ${sp.value} coins.`;
   S.mode = 'aim'; S.landed = null; S.fight = null; renderSide();
 }
@@ -96,35 +108,55 @@ function renderSide() {
   document.getElementById('log').innerHTML = S.log.slice(0, 4).map(l => `<div>${l}</div>`).join('') || '<div>No catches yet.</div>';
   const shop = document.getElementById('shop');
   if (S.panel === 'shop') {
+    // Stock rotates by day through all 24 lures and 36 gear; owned kit is marked.
     document.getElementById('panelTitle').textContent = 'TACKLE SHOP — 24 lures · 36 gear';
-    shop.innerHTML = lures.slice(4, 8).map(l =>
-      `<div>${l.name} — ${l.cost}c <button data-lure="${l.id}">BUY</button></div>`).join('')
-      + gear.slice(6, 8).map(g => `<div>${g.name} — ${g.cost}c <button data-gear="${g.id}">BUY</button></div>`).join('');
+    const lo = (S.day * 2) % 21, go = (S.day * 2) % 34;
+    shop.innerHTML = lures.slice(lo, lo + 3).map(l =>
+      `<div>${l.name} — ${l.cost}c${l.id === S.lure.id ? ' · IN USE' : ` <button data-lure="${l.id}">BUY</button>`}</div>`).join('')
+      + gear.slice(go, go + 2).map(g =>
+      `<div>${g.name} — ${g.cost}c · power ${g.power.toFixed(2)}${g.power <= S.gearPower ? ' · OWNED+' : ` <button data-gear="${g.id}">BUY</button>`}</div>`).join('')
+      + '<div>New stock every day. Gear never downgrades your reel.</div>';
     shop.querySelectorAll('[data-lure]').forEach(b => b.onclick = () => {
       const l = lures[+b.dataset.lure];
-      if (S.coins >= l.cost) { S.coins -= l.cost; S.lure = l; S.msg = `Bought ${l.name}. Bites come faster.`; }
+      if (S.coins >= l.cost) { S.coins -= l.cost; S.lure = l; S.msg = `Bought ${l.name}. Bites come faster, rarer fish bite.`; }
+      else S.msg = `Not enough coins for ${l.name} (${l.cost}c).`;
       renderSide();
     });
     shop.querySelectorAll('[data-gear]').forEach(b => b.onclick = () => {
       const g = gear[+b.dataset.gear];
-      if (S.coins >= g.cost) { S.coins -= g.cost; S.gearPower = g.power; S.msg = `Bought ${g.name}. Reel power up.`; }
+      if (S.coins >= g.cost) { S.coins -= g.cost; S.gearPower = Math.max(S.gearPower, g.power); S.msg = `Bought ${g.name}. Reel power ${S.gearPower.toFixed(2)}.`; }
+      else S.msg = `Not enough coins for ${g.name} (${g.cost}c).`;
       renderSide();
     });
   } else {
-    document.getElementById('panelTitle').textContent = '72 SPOTS — pick a harbor';
-    shop.innerHTML = spots.filter((s, i) => i % 6 === 2).map(s =>
-      `<div>${s.harbor} · rich ${s.rich}/5 <button data-spot="${s.id}">GO</button></div>`).join('');
+    document.getElementById('panelTitle').textContent = '72 SPOTS — 12 harbors, rich = rarer fish';
+    const harbors = spots.filter((s, i) => i % 6 === 2);
+    const off = S.day % harbors.length;
+    const shown = harbors.slice(off).concat(harbors.slice(0, off)).slice(0, 6);
+    shop.innerHTML = shown.map(s =>
+      `<div>${s.harbor} · rich ${s.rich}/5 · safe tide ${s.tideSafe} <button data-spot="${s.id}">GO</button></div>`).join('')
+      + '<div>+6 more harbors tomorrow · 72 spots</div>';
     shop.querySelectorAll('[data-spot]').forEach(b => b.onclick = () => {
-      S.spot = spots[+b.dataset.spot]; S.msg = `Moved to ${S.spot.name}.`; renderSide();
+      S.spot = spots[+b.dataset.spot];
+      S.msg = `Moved to ${S.spot.name}. Rich ${S.spot.rich}/5, safe to tide ${S.spot.tideSafe}/10.`;
+      renderSide();
     });
   }
+}
+
+function movePost(dir) {
+  // A/D hops only to posts still above water; drowned footing is not footing.
+  for (let p = S.post + dir; p >= 0 && p <= 4; p += dir) {
+    if (!footingLost(S.tide, p)) { S.post = p; S.msg = `Moved to POST ${p + 1}. ${docksAboveWater(S.tide)} posts still dry.`; renderSide(); return; }
+  }
+  S.msg = 'No dry post that way — the tide has it.'; renderSide();
 }
 
 function fishPos() {
   const deckX = 70 + S.post * 118;
   if (!shot && S.mode === 'fight' && S.fight) {
     const d = S.fight.distance;
-    return { x: deckX + 120 + d * 5.0 + Math.sin(S.fight.angle) * 22, y: 505 + Math.cos(S.fight.angle * 1.3) * 40 + d * 0.6 };
+    return { x: Math.min(868, deckX + 120 + d * 5.0 + Math.sin(S.fight.angle) * 22), y: 505 + Math.cos(S.fight.angle * 1.3) * 40 + d * 0.6 };
   }
   if (S.mode === 'landed') return { x: deckX + 150, y: 430 };
   return S.bobber || S.aim;
@@ -173,7 +205,7 @@ function draw(t) {
       ctx.fillStyle = PALETTE.vermilion; ctx.font = 'bold 30px Georgia,serif'; ctx.textAlign = 'center';
       ctx.fillText('SURGE INCOMING — EASE OFF!', W / 2, 108);
     }
-    if (S.fight && S.fight.surging > 0 && Math.random() < 0.5) splash(fp.x, fp.y, 1.3);
+    if (!shot && S.fight && S.fight.surging > 0 && Math.random() < 0.5) splash(fp.x, fp.y, 1.3);
   }
   drawSplashes(ctx, S.splashes);
 
@@ -216,18 +248,19 @@ function frame(now) {
   }
   if (!shot) S.splashes.forEach(s => s.life -= dt * 1.6);
   S.splashes = S.splashes.filter(s => s.life > 0);
-  draw(S.clock);
+  draw(shot ? 2.4 : S.clock); // ?shot= states render one frozen, reproducible frame
   requestAnimationFrame(frame);
 }
 
 // --- screenshot states: rich mid/late game, mechanism visible ---
 function seedShot(kind) {
   S.caught = 17; S.streak = 4; S.bestKg = 14; S.coins = 342; S.keptValue = 486; S.day = 6;
-  S.log = ['Day 6 · Lunar mirror Moonfish 9.8kg · +212c · tide 7/10',
-    'Day 6 · RELEASED Iron thorn Pike · tide back to 6/10',
-    'Day 6 · Jade ribbon Trout 3.1kg · +64c · tide 6/10',
-    'Day 5 · Copper saddle Catfish 7.4kg · +118c · tide 5/10'];
-  for (let i = 0; i < 23; i++) S.discovered.add(i * 5 % 144);
+  const logFish = [species[137], species[29], species[74], species[101]];
+  S.log = [`D6 · ${logFish[0].name} ${logFish[0].weightKg}kg · +${logFish[0].value}c · tide 7/10`,
+    `D6 · RELEASED ${logFish[1].name} · tide back to 6/10`,
+    `D6 · ${logFish[2].name} ${logFish[2].weightKg}kg · +${logFish[2].value}c · tide 6/10`,
+    `D5 · ${logFish[3].name} ${logFish[3].weightKg}kg · +${logFish[3].value}c · tide 5/10`];
+  for (let i = 0; i < 14; i++) S.discovered.add(i * 9 % 144); // 14 found of 17 caught
   if (kind === 'cover' || kind === 'fight') {
     S.tide.level = kind === 'cover' ? 7 : 5; S.post = kind === 'cover' ? 3 : 2;
     S.spot = spots[kind === 'cover' ? 41 : 17];
@@ -243,7 +276,7 @@ function seedShot(kind) {
   } else if (kind === 'landed') {
     S.tide.level = 6; S.post = 3; S.spot = spots[29];
     S.mode = 'landed'; S.landed = species[119];
-    S.msg = `LANDED ${S.landed.name} — ${S.landed.value}c, tide pull +${S.landed.tidePull}. KEEP and drown POST 4, or RELEASE?`;
+    S.msg = `LANDED ${S.landed.name} — ${S.landed.value}c, tide pull +${S.landed.tidePull}. KEEP and the sea takes every post, or RELEASE?`;
   } else if (kind === 'shop') {
     S.tide.level = 4; S.post = 2; S.panel = 'map'; S.spot = spots[53];
     const sp = species[88]; S.mode = 'fight'; S.fight = hookFish(sp, rng);
@@ -264,13 +297,14 @@ cv.addEventListener('mousedown', e => {
 addEventListener('mouseup', () => { if (!shot) S.reeling = false; });
 addEventListener('keydown', e => {
   if (e.code === 'Space') { S.reeling = true; e.preventDefault(); }
-  if (e.key === 'a' || e.key === 'A') S.post = Math.max(0, S.post - 1);
-  if (e.key === 'd' || e.key === 'D') S.post = Math.min(4, S.post + 1);
-  if (e.key === 'k') keepFish(); if (e.key === 'r') releaseFish();
+  if (e.key === 'a' || e.key === 'A') movePost(-1);
+  if (e.key === 'd' || e.key === 'D') movePost(1);
+  if (e.key === 'k' || e.key === 'K') keepFish();
+  if (e.key === 'r' || e.key === 'R') releaseFish();
 });
 addEventListener('keyup', e => { if (e.code === 'Space' && !shot) S.reeling = false; });
 document.getElementById('keepBtn').onclick = keepFish;
 document.getElementById('relBtn').onclick = releaseFish;
 document.getElementById('mapBtn').onclick = () => { S.panel = 'map'; renderSide(); };
 document.getElementById('shopBtn').onclick = () => { S.panel = 'shop'; renderSide(); };
-requestAnimationFrame(frame);
+if (shot) draw(2.4); else requestAnimationFrame(frame);
